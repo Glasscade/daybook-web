@@ -1,0 +1,24 @@
+{
+  "name": "Daybook",
+  "short_name": "Daybook",
+  "description": "A dot-grid bullet journal saved as daily Markdown pages.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fbf8ec",
+  "background_color": "#fbf8ec",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "./"
+}
