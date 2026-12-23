@@ -402,7 +402,13 @@ body{height:100dvh;-webkit-text-size-adjust:100%}
 #unlock label{font-weight:bold;color:var(--forest);display:block;margin-bottom:6px}
 #unlock input[type=password]{padding:12px 13px 10px;border:1px solid #bdbfab;border-radius:7px;background:#fffdf6d9;font-size:18px}
 #unlock input[type=checkbox]{width:18px;height:18px;accent-color:var(--forest);margin:0 9px 0 0;flex:none}
-#unlock #remember-label{display:flex;align-items:center;font-weight:normal;font-size:.9rem;margin:15px 0 0}
+#unlock .choice{display:flex;align-items:center;font-weight:normal;font-size:.92rem;margin:11px 0 0;min-height:25px;cursor:pointer}
+#trust-hint,.install-app p{font-size:.9rem;color:#62675b;margin-top:8px}
+#trust-hint{padding-left:27px}
+#trust-status{color:var(--forest);margin-bottom:8px}
+.install-app{text-align:center;margin-top:13px}
+.install-app button{display:inline-flex;align-items:center;gap:8px;color:var(--forest);font-size:.96rem;min-height:40px;text-decoration:underline;text-underline-offset:4px}
+.install-app button:before{content:'';width:16px;height:16px;background:currentColor;clip-path:polygon(44% 3%,56% 3%,56% 54%,78% 32%,87% 41%,50% 78%,13% 41%,22% 32%,44% 54%,44% 3%,0 3%,0 88%,100% 88%,100% 100%,0 100%,0 3%)}
 #gate details{color:var(--forest);font-size:.9rem;margin:9px 0 20px}
 #gate summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 #gate details p{margin-top:.6em}
@@ -410,7 +416,6 @@ body{height:100dvh;-webkit-text-size-adjust:100%}
 #error,#lock-status{color:var(--danger);margin-top:12px;font-size:.93rem}
 #forget{display:block;margin:15px auto 0;text-decoration:underline;text-underline-offset:4px;font-size:.94rem;color:var(--muted);min-height:38px}
 .hint{margin-top:22px;color:#62675b;font-size:.9rem;font-style:italic}
-#install{display:none}
 #lock-status:empty{display:none}
 #bar #lock{margin-left:4px}
 #book[aria-busy=true] #saved{color:var(--rust)}
@@ -434,7 +439,6 @@ body.masked dialog::backdrop{background:var(--paper)}
   #bar .icon,#today{min-height:44px}
 }
 @media(max-width:660px){
-  #install{display:block}
   #bar .icon{width:39px}
   #bar #unfold{margin-right:3px}
   #bar .ribbon-slot{margin-left:6px}
@@ -451,5 +455,4 @@ body.masked dialog::backdrop{background:var(--paper)}
   #bar .ribbon-slot{margin-left:2px}
   #page header img{width:36%}
 }
-@media(display-mode:standalone){#install{display:none}}
 @media(max-height:560px){.mountains{display:none}#unlock{margin-top:26px}}

@@ -33,7 +33,7 @@ async function readBlob(get,sha){
 
 // Each mutation starts with a copy of the last snapshot. Only publish it to
 // the UI after the branch advances. A competing commit cannot be overwritten.
-export async function connect(token,password,{now,onRevoke=()=>{}}={}){
+export async function connect(token,password,{now,onRevoke=()=>{},trustedLock}={}){
   if(!/^github_pat_[a-zA-Z0-9_]+$/.test(token))throw Error('Use a fine-grained GitHub token for daybook.');
   const get=(...args)=>request(token,...args);
   async function checkPrivate(){
@@ -41,7 +41,7 @@ export async function connect(token,password,{now,onRevoke=()=>{}}={}){
     if(info.private!==true||info.full_name?.toLowerCase()!=='glasscade/daybook')
       throw problem(403,'Daybook requires the original private repository.');
   }
-  let head,tree,files=new Map(),cache=new Map(),lockText,closed=false;
+  let head,tree,files=new Map(),cache=new Map(),lockText,lockId,closed=false;
   async function refresh(unlock){
     const {object}=await get('/git/ref/heads/journal');
     if(object.sha===head&&head)return;
@@ -52,8 +52,10 @@ export async function connect(token,password,{now,onRevoke=()=>{}}={}){
     const lock=blobs.find(f=>f.path===lockFile);
     if(!lock)throw problem(403,'Missing private Daybook lock.');
     const nextLock=await readBlob(get,lock.sha);
-    if(unlock!==undefined)await verify(unlock,JSON.parse(nextLock));
-    else if(lockText!==nextLock){
+    if(!head){
+      if(unlock!==undefined)await verify(unlock,JSON.parse(nextLock));
+      else if(!trustedLock||trustedLock!==lock.sha)throw problem(401,'The journal lock changed. Enter your password again.');
+    }else if(lockText!==nextLock){
       closed=true;
       onRevoke();
       throw problem(401,'Password changed. Please unlock again.');
@@ -70,7 +72,7 @@ export async function connect(token,password,{now,onRevoke=()=>{}}={}){
       }
     }
     await Promise.all(Array.from({length:4},worker));
-    head=object.sha;tree=listing.sha;files=next;cache=nextCache;lockText=nextLock;
+    head=object.sha;tree=listing.sha;files=next;cache=nextCache;lockText=nextLock;lockId=lock.sha;
   }
   await checkPrivate();
   await refresh(password);
@@ -111,6 +113,7 @@ export async function connect(token,password,{now,onRevoke=()=>{}}={}){
     return job;
   }
   return {
+    lockId,
     api:(route,body)=>serial(()=>run(route,body)),
     markdown:date=>files.get('bujo-'+date+'.md'),
     changePassword:(current,next)=>serial(async()=>{
