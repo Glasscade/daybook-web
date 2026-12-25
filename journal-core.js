@@ -36,6 +36,8 @@ const filename = date => 'bujo-'+date+'.md';
 const validTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const conflict = 'This page changed elsewhere. Refresh and check your changes before saving again.';
 const taskLine = /^[-*+] \[([ xX>\-])\][ \t]+(.+)$/;
+const deadlineFile = 'deadlines.md';
+const deadlineTag = /[ \t]+<!-- deadline -->$/;
 const habitTag = /[ \t]+<!-- habit:([a-f0-9-]{8,64}) -->$/i;
 const habitKey = title => title.trim().normalize('NFC').toLowerCase();
 function habitTitle(s) {
@@ -79,6 +81,8 @@ function parse(text, identify = habitID) {
     }
     const link = status === '>' && title.match(destination);
     if (link && dateOK(link[1])) { to = link[1]; title = title.slice(0,link.index); }
+    const deadline=deadlineTag.test(title);
+    if(deadline) title=title.replace(deadlineTag,'').trim();
     const notes = [];
     while (i+1<lines.length) {
       const note = lines[i+1].match(/^(?: {2,}|\t)[-*+] (?!\[[ xX>\-]\] )(.+?)\s*$/);
@@ -86,12 +90,13 @@ function parse(text, identify = habitID) {
       notes.push(note[1]);
       i++;
     }
-    items.push({id,status,title,note:notes.join('\n'),to,lines:1+notes.length});
+    items.push({id,status,title,note:notes.join('\n'),to,deadline,lines:1+notes.length});
   }
   return {items, habits, habitHeading, openFence:!!fence, lines, eol:text.includes('\r\n')?'\r\n':'\n'};
 }
 function entry(title,note='') {
   requireThat(typeof title==='string' && title.trim() && title.length<=2000 && !/[\r\n\0]/.test(title), 'Write a task on one line, up to 2,000 characters.');
+  requireThat(!deadlineTag.test(title.trim()),'Use the task menu to mark a deadline.');
   requireThat(typeof note==='string' && note.length<=20000 && !note.includes('\0'),'Use up to 20,000 characters for a note.');
   const notes = note.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
   requireThat(notes.every(s=>!/^\[[ xX>\-]\] /.test(s)), 'Start a note with text. Checkbox prefixes are reserved for tasks.');
@@ -99,7 +104,8 @@ function entry(title,note='') {
 }
 function render(item) {
   const link = item.status==='>' && item.to ? ' → [[bujo-'+item.to+']]' : '';
-  return ['- ['+item.status+'] '+item.title+link, ...item.note.split('\n').filter(Boolean).map(s=>'  - '+s)];
+  const flag=item.deadline?' <!-- deadline -->':'';
+  return ['- ['+item.status+'] '+item.title+flag+link, ...item.note.split('\n').filter(Boolean).map(s=>'  - '+s)];
 }
 function replace(page,item,updated) {
   const lines = updated ? render(updated) : [];
@@ -107,6 +113,7 @@ function replace(page,item,updated) {
   page.lines.splice(item.id,item.lines,...lines);
 }
 function append(page,item) {
+  requireThat(page.habitHeading>=0 || !page.openFence,'Close the unfinished Markdown code block in '+filename(page.date)+' before adding a task.',409);
   if(page.lines.length===1 && !page.lines[0]) page.lines=['# '+page.date,'',''];
   if(page.habitHeading>=0) {
     // Keep appended tasks and their notes out of the habit checklist, including
@@ -175,6 +182,32 @@ function habitHistory(pages,today) {
     return previous.rows.map(({id,title,streak})=>({id,title,status:' ',streak:carry?streak:0}));
   };
 }
+// Each due date owns its rows. Replace them together so identical titles,
+// reordered checkboxes and changing Markdown line numbers remain unambiguous.
+function readDeadlines(text) {
+  const rows=[];
+  for(const line of text.replace(/^\ufeff/,'').split(/\r?\n/)){
+    if(!line.trim()||line==='# Deadlines')continue;
+    const match=/^- \[\[bujo-(\d{4}-\d\d-\d\d)\]\] (.+)$/.exec(line);
+    requireThat(match&&dateOK(match[1]),'Check the format of meta_md/deadlines.md.',409);
+    rows.push({date:match[1],title:match[2]});
+  }
+  return rows.sort((a,b)=>a.date.localeCompare(b.date));
+}
+function deadlineText(rows) {
+  const lines=rows.sort((a,b)=>a.date.localeCompare(b.date))
+    .map(({date,title})=>'- [[bujo-'+date+']] '+title);
+  return ['# Deadlines','',...lines].join('\n')+'\n';
+}
+function activeDeadlines({date,items}) {
+  return items.filter(t=>t.deadline&&t.status===' ').map(t=>({date,title:t.title}));
+}
+function delayTarget(date,today,to) {
+  const first=date<today?today:shift(date,1);
+  if(to===undefined||to==='')to=first;
+  requireThat(dateOK(to)&&to>=first&&to>date,'Choose a later journal date, no earlier than today.');
+  return to;
+}
 class JournalCore {
   constructor(now) {
     this.now=now;
@@ -187,6 +220,21 @@ class JournalCore {
   editCopy(date) {
     const p=this.page(date);
     return {...p,lines:[...p.lines]};
+  }
+  deadlines() {
+    return readDeadlines(this.metaFile(deadlineFile).text);
+  }
+  commitTasks(pages) {
+    const file=this.metaFile(deadlineFile);
+    const dates=new Set(pages.map(p=>p.date));
+    const rows=readDeadlines(file.text).filter(row=>!dates.has(row.date));
+    for(const page of pages){
+      const {items}=parse(page.lines.join(page.eol));
+      rows.push(...activeDeadlines({date:page.date,items}));
+    }
+    const text=deadlineText(rows);
+    const changed=(file.text||rows.length)&&text!==file.text;
+    this.commit(pages,undefined,changed?{meta:deadlineFile,rev:file.rev,text}:undefined);
   }
   metadata() {
     const files=schedules.files.map(name=>this.metaFile(name));
@@ -253,7 +301,7 @@ class JournalCore {
     const p=this.page(date);
     const hasSchedule=[...metadata.plans.values()].some(rules=>rules.at(-1).mode!=='Stopped');
     return {...clock,date,rev:p.rev,items:p.items,dates,prefs:this.prefs,pending:this.pending(today,dates),hasSchedule,
-      habits,metaRev:metadata.rev,habitReview:this.habitReview(history,today)};
+      deadlines:this.deadlines(),habits,metaRev:metadata.rev,habitReview:this.habitReview(history,today)};
   }
   habit({date,rev,metaRev,action,id,title,status,days}) {
     this.recover();
@@ -331,7 +379,13 @@ class JournalCore {
     const page=this.editCopy(date);
     requireThat(page.rev===rev,conflict,409);
     const writes=[page];
-    if(action==='add'){
+    if(action==='addDeadline'){
+      requireThat(dateOK(body.due)&&body.due>=this.clock().today,'Choose today or a future due date.');
+      const dest=body.due===date?page:this.editCopy(body.due);
+      append(dest,{...entry(body.title,body.note),status:' ',deadline:true});
+      this.commitTasks([dest]);
+      return;
+    } else if(action==='add'){
       append(page,{...entry(body.title,body.note),status:' '});
     } else {
       const index=page.items.findIndex(t=>t.id===id);
@@ -339,6 +393,9 @@ class JournalCore {
       requireThat(t,'Task no longer exists.',409);
       if(action==='change') {
         replace(page,t,{...t,...entry(body.title,body.note)});
+      } else if(action==='deadline') {
+        requireThat(typeof body.deadline==='boolean'&&t.status!=='>','Choose a task on its current page.');
+        replace(page,t,{...t,deadline:body.deadline});
       } else if(action==='delete') {
         replace(page,t,null);
       } else if(action==='up' || action==='down') {
@@ -353,8 +410,8 @@ class JournalCore {
         if(status===t.status) return;
         const changed={...t,status,to:''};
         if(status==='>'){
-          const today=this.clock().today;
-          changed.to = date<today ? today : shift(date,1);
+          changed.to=delayTarget(date,this.clock().today,body.to);
+          changed.deadline=false;
           const next=this.editCopy(changed.to);
           append(next,{...t,status:' ',to:''});
           writes.push(next);
@@ -362,7 +419,7 @@ class JournalCore {
         replace(page,t,changed);
       } else throw new Problem(400,'Unknown action.');
     }
-    this.commit(writes);
+    this.commitTasks(writes);
   }
   review(body) {
     this.recover();
@@ -375,15 +432,18 @@ class JournalCore {
     const decisions=body.habits??[];
     requireThat(body.today===today && Array.isArray(body.choices) && body.choices.length===pending.length,'The list has changed. Reopen the daily review.',409);
     requireThat(Array.isArray(decisions) && decisions.length===missed.length,'The habits have changed. Reopen the daily review.',409);
-    const dest=this.editCopy(today), sources=new Map();
-    let delayed=false;
+    const sources=new Map(),destinations=new Map();
     for(const [index,t] of pending.entries()){
       const c=body.choices[index];
       requireThat(c && c.date===t.date && c.rev===t.rev && c.id===t.id,conflict,409);
       requireThat(['x','-','>'].includes(c.status),'Give every task a symbol.');
       if(!sources.has(t.date)) sources.set(t.date,this.editCopy(t.date));
-      replace(sources.get(t.date),t,{...t,status:c.status,to:c.status==='>'?today:''});
-      if(c.status==='>'){append(dest,{...t,status:' ',to:''});delayed=true;}
+      const to=c.status==='>'?delayTarget(t.date,today,c.to):'';
+      replace(sources.get(t.date),t,{...t,status:c.status,to,deadline:!to&&t.deadline});
+      if(to){
+        if(!destinations.has(to))destinations.set(to,this.editCopy(to));
+        append(destinations.get(to),{...t,status:' ',to:''});
+      }
     }
     if(missed.length) {
       const {date}=missed[0];
@@ -399,7 +459,7 @@ class JournalCore {
       });
       sources.set(date,page);
     }
-    this.commit([...(delayed?[dest]:[]),...sources.values()]);
+    this.commitTasks([...destinations.values(),...sources.values()]);
   }
   settings({time,bookmark}) {
     const prefs={...this.prefs};
@@ -414,5 +474,5 @@ class JournalCore {
     this.prefs=prefs;
   }
 }
-return {JournalCore,Problem,requireThat,parse,journalClock,shift,dateOK,filename,fileRE,conflict};
+return {JournalCore,Problem,requireThat,parse,journalClock,shift,dateOK,filename,fileRE,conflict,deadlineFile,activeDeadlines,deadlineText};
 };

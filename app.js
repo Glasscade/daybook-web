@@ -7,7 +7,8 @@ const shapes={
  settings:'<path d="M10 2h4l.7 2.5 2 .9 2.5-1.1 2.1 3.6-2 1.9v4.3l2 2-2.1 3.6-2.5-1.1-2 .9L14 22h-4l-.7-2.5-2-.9-2.5 1.1-2.1-3.6 2-2V9.8l-2-1.9 2.1-3.6 2.5 1.1 2-.9Z"/><circle cx="12" cy="12" r="3.3"/>',
  bookmarks:'<path d="M6 5.5h11V22l-5.5-4L6 22zM10 2h10v15"/>',
  bookmark:'<path d="M5.5 3.5h13V21L12 16.5 5.5 21z"/>',
- help:'<circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.7 2.5Q12 12.5 12 14m0 3v.1"/>',
+ flag:'<path d="M5 21V4c5-5 9 4 15-1v11c-6 5-10-4-15 1"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2"/>',
  search:'<circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/>',
  expand:'<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
  less:'<path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>',
@@ -152,6 +153,7 @@ function calendar(){
   const end=monthAfter(month,1);
   const days=$('days');days.replaceChildren();
   const pages=new Set(state.dates);
+  const due=new Set(state.deadlines.map(d=>d.date));
   for(let i=0;i<42;i++) {
     const date=shifted(start,i);
     if(date>=end && i%7===0 && i>=35)break;
@@ -160,10 +162,78 @@ function calendar(){
     if(!date.startsWith(month.slice(0,7)))b.classList.add('other');
     if(date===state.date){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
     if(date===state.today){b.classList.add('today');b.setAttribute('aria-current','date');}
-    if(pages.has(date))b.classList.add('has-page');
+    if(due.has(date))label(b,friendly(date)+', open deadline');
+    if(date!==state.date){
+      if(due.has(date))b.classList.add('has-deadline');
+      else if(pages.has(date))b.classList.add('has-page');
+    }
     days.append(b);
   }
 }
+let deadlinePage=0,showOverdue=false;
+const pageSize=3;
+function renderDeadlines(){
+  const upcoming=state.deadlines.filter(d=>d.date>=state.today);
+  const overdue=state.deadlines.filter(d=>d.date<state.today).reverse();
+  if(!overdue.length)showOverdue=false;
+  else if(!upcoming.length)showOverdue=true;
+  const rows=showOverdue?overdue:upcoming;
+  const count=Math.ceil(rows.length/pageSize);
+  deadlinePage=Math.max(0,Math.min(deadlinePage,count-1));
+  $('deadlines-heading').textContent=showOverdue?'Overdue':'Deadlines';
+  $('deadline-empty').hidden=!!rows.length;
+  const list=$('deadline-list');
+  list.classList.toggle('paged',count>1);
+  list.replaceChildren();
+  const start=deadlinePage*pageSize;
+  for(const {title,date} of rows.slice(start,start+pageSize)){
+    const li=element('li');
+    const b=button('deadline-row',title+', due '+friendly(date),null,()=>go(date));
+    const when=date===state.today?'Today':date.slice(0,4)===state.today.slice(0,4)?short(date):
+      format(date,{day:'numeric',month:'short',year:'2-digit'});
+    const time=element('time',date<=state.today?'urgent':'',when);
+    time.dateTime=date;
+    b.append(element('span','',title),time);
+    li.append(b);list.append(li);
+  }
+  $('deadline-pages').hidden=count<=1;
+  $('deadline-prev').disabled=deadlinePage===0;
+  $('deadline-next').disabled=deadlinePage>=count-1;
+  $('deadline-count').textContent=(deadlinePage+1)+' / '+count;
+  $('deadline-switch').hidden=!upcoming.length||!overdue.length;
+  $('deadline-switch').textContent=showOverdue?'Upcoming':overdue.length+' overdue';
+}
+$('deadline-prev').onclick=()=>{deadlinePage--;renderDeadlines();};
+$('deadline-next').onclick=()=>{deadlinePage++;renderDeadlines();};
+let swipeStart;
+$('deadline-list').onpointerdown=e=>{if(e.isPrimary&&e.pointerType==='touch')swipeStart=e;};
+$('deadline-list').onpointercancel=()=>{swipeStart=null;};
+$('deadline-list').onpointerup=e=>{
+  if(!swipeStart||e.pointerId!==swipeStart.pointerId)return;
+  const dx=e.clientX-swipeStart.clientX,dy=e.clientY-swipeStart.clientY;
+  swipeStart=null;
+  if(Math.abs(dx)>Math.max(40,2*Math.abs(dy)))$(dx<0?'deadline-next':'deadline-prev').click();
+};
+$('deadline-switch').onclick=()=>{showOverdue=!showOverdue;deadlinePage=0;renderDeadlines();};
+$('deadline-add').onclick=()=>{
+  if(!state)return;
+  popup('deadline','Add a deadline',
+    '<form id="deadline-form" autocomplete="off"><label for="deadline-title">Task</label>'+
+    '<input id="deadline-title" maxlength="2000" required placeholder="What’s due?">'+
+    '<label for="deadline-date">Due date</label><input id="deadline-date" type="date" required>'+
+    '<label for="deadline-note">Note (optional)</label><textarea id="deadline-note" maxlength="20000" rows="2"></textarea>'+
+    '<div class="form-buttons"><button type="button" data-dismiss>Cancel</button><button class="primary">Add deadline</button></div></form>');
+  const date=$('deadline-date');
+  date.min=state.today;
+  date.value=state.date>=state.today?state.date:state.today;
+  $('deadline-title').focus();
+  $('deadline-form').onsubmit=e=>{
+    e.preventDefault();
+    const due=date.value,title=$('deadline-title').value.trim(),note=$('deadline-note').value;
+    if(!title)return $('deadline-title').focus();
+    edit(null,'addDeadline',{title,note,due},()=>message('Deadline added for '+friendly(due)+'.','Open',()=>go(due)));
+  };
+};
 $('back-month').onclick=()=>{if(month){month=monthAfter(month,-1);calendar();}};
 $('next-month').onclick=()=>{if(month){month=monthAfter(month,1);calendar();}};
 $('back-day').onclick=()=>state&&go(shifted(state.date,-1));
@@ -184,11 +254,13 @@ function render(data,force) {
     data.habits.length===state.habits.length && data.habits.every(h=>h.status==='x');
   const reviewChanged=data.today!==state?.today;
   if(moved && state) drafts.set(state.date,[newTitle.value,newNote.value,!newNote.hidden]);
-  const redrawCalendar=force||moved||reviewChanged||String(state?.dates)!==String(data.dates);
+  const deadlinesChanged=reviewChanged||JSON.stringify(state?.deadlines)!==JSON.stringify(data.deadlines);
+  const redrawCalendar=force||moved||deadlinesChanged||String(state?.dates)!==String(data.dates);
   if(changed)closeMenu();
   state=data;offline=false;
   if(moved||force)month=monthAfter(data.date,0);
   if(redrawCalendar)calendar();
+  if(deadlinesChanged){deadlinePage=0;showOverdue=false;renderDeadlines();}
   if(moved){
     $('weekday').textContent=format(data.date,{weekday:'long'});
     $('date').textContent=friendly(data.date);
@@ -202,6 +274,7 @@ function render(data,force) {
     data.items.forEach((item,i)=>tasks.append(taskRow(item,i)));
     const done=data.items.filter(t=>t.status==='x').length;
     $('progress').textContent=data.items.length?done+' of '+data.items.length+' complete':'';
+    $('progress').classList.toggle('all-done',done>0&&done===data.items.length);
     $('download').querySelector('span').textContent='bujo-'+data.date+'.md';
     $('download').disabled=!data.dates.includes(data.date);
     $('download').title=$('download').disabled?'Add a task or habit to create this page':'Download this Markdown page';
@@ -465,10 +538,10 @@ function weekGrid(body,{days,today},date) {
     body.append(key,element('p','caption','Select a date above to open that page. You can check off habits for today and yesterday.'));
   }
 }
-function setStatus(t,status,focus=false){
+function setStatus(t,status,focus=false,to){
   if(!statuses[status]||status===t.status)return;
   const wasMoved=t.to && t.status==='>';
-  edit(t,'status',{status},d=>{
+  edit(t,'status',{status,to},d=>{
     const index=d.items.findIndex(row=>row.id===t.id);
     if(focus && index>=0)$('tasks').children[index].querySelector('.status').focus();
     if(status==='>'){
@@ -491,6 +564,12 @@ function taskRow(t,index) {
   };
   const copy=button('task-copy','Edit task or note',null,()=>editDialog(t));
   copy.setAttribute('aria-label','Edit '+t.title);
+  if(t.deadline){
+    const flag=element('i','deadline-flag');
+    flag.innerHTML=icon('flag');flag.title='Deadline';
+    copy.setAttribute('aria-label','Edit deadline '+t.title);
+    copy.append(flag);
+  }
   copy.append(element('span','task-title',t.title));
   if(t.note)copy.append(element('span','note',t.note));
   row.append(b,copy);
@@ -513,10 +592,12 @@ function openMenu(anchor,t,index){
     b.append(title);b.role='menuitem';menu.append(b);
   }
   add(t.note?'Edit task & note':'Edit or add note','edit',()=>editDialog(t));
+  if(t.status!=='>')add(t.deadline?'Remove deadline':'Mark as deadline','flag',()=>edit(t,'deadline',{deadline:!t.deadline}));
   menu.append(element('hr'));
   for(const [s,name] of [[' ','Reopen'],['x','Complete'],['-','Cancel task'],['>',state.date<state.today?'Delay to today':'Delay to '+short(shifted(state.date,1))]]){
     if(s!==t.status)add(name,s,()=>setStatus(t,s));
   }
+  if(t.status!=='>')add('Delay to date…','calendar',()=>delayDialog(t));
   menu.append(element('hr'));
   if(index>0)add('Move up','up',()=>edit(t,'up'));
   if(index<state.items.length-1)add('Move down','down',()=>edit(t,'down'));
@@ -576,6 +657,19 @@ dialog.onclose=()=>{
   if(dialog.dataset.kind==='review')skipReview=state.today;
   if(state && !busy)schedule(300);
 };
+function delayDialog(t){
+  popup('delay',t.deadline?'Delay deadline':'Delay task',
+    '<form id="delay-form"><p id="delay-title"></p><label for="delay-date">Move to</label>'+
+    '<input type="date" required id="delay-date"><p class="caption" id="delay-info"></p>'+
+    '<div class="form-buttons"><button type="button" data-dismiss>Cancel</button><button class="primary">Delay</button></div></form>');
+  $('delay-title').textContent=t.title;
+  $('delay-info').textContent=t.deadline?'The new date becomes the deadline. This page will link to it.':
+    'The task and its notes will move together. This page will link to the new date.';
+  const date=$('delay-date');
+  date.value=date.min=state.date<state.today?state.today:shifted(state.date,1);
+  date.focus();
+  $('delay-form').onsubmit=e=>{e.preventDefault();setStatus(t,'>',false,date.value);};
+}
 function editDialog(t){
   popup('edit','Edit task','<form id="editing"><label for="title">Task</label><input id="title" maxlength="2000" required><label for="note">Note</label><textarea id="note" rows="3" maxlength="20000" placeholder="Add context…"></textarea><div class="form-buttons"><button type="button" data-dismiss>Cancel</button><button class="primary">Save</button></div></form>');
   $('title').value=t.title;$('note').value=t.note;
@@ -591,7 +685,7 @@ function deleteDialog(t){
 function openReview(){
   if(!reviewSummary(state))return;
   const {pending,today,habitReview}=state;
-  popup('review','Daily review','<p id="review-info"></p><p class="caption">Use one symbol per task. A &gt; carries the task and its notes to today.</p><div class="choices"><button value="x"><b>x</b> Complete</button><button value="-"><b>–</b> Cancel</button><button value=">"><b>&gt;</b> Carry over</button></div><form id="review-form"><div id="decisions"></div><div class="form-buttons"><button type="button" data-dismiss>Review later</button><button type="submit" class="primary">Apply review</button></div></form>');
+  popup('review','Daily review','<p id="review-info"></p><p class="caption">Use one symbol per task. A &gt; carries it to today or a date you choose. A deadline moves with its task.</p><div class="choices"><button value="x"><b>x</b> Complete</button><button value="-"><b>–</b> Cancel</button><button value=">"><b>&gt;</b> Carry over</button></div><form id="review-form"><div id="decisions"></div><div class="form-buttons"><button type="button" data-dismiss>Review later</button><button type="submit" class="primary">Apply review</button></div></form>');
   $('review-info').textContent=reviewSummary(state)+' before '+friendly(today)+'.';
   if(!pending.length){
     content.querySelector('.choices').hidden=true;
@@ -611,6 +705,7 @@ function openReview(){
     $('decisions').after(habits);
   }
   let active=0;
+  const targets=[];
   const inputs=pending.map((t,i)=>{
     const row=element('div','review-row');
     const field=element('input');
@@ -629,12 +724,21 @@ function openReview(){
       }
     };
     field.oninput=()=>choose(normal(field.value),i);
-    row.append(field,name);$('decisions').append(row);
+    if(t.deadline)name.prepend(element('strong','review-deadline','Deadline · '));
+    const target=element('input','review-date');
+    target.type='date';target.required=true;target.min=target.value=today;
+    target.setAttribute('aria-label','Carry '+t.title+' to');
+    target.onfocus=()=>{active=i;};
+    targets.push(target);
+    const details=element('div','review-details');
+    details.append(name,target);
+    row.append(field,details);$('decisions').append(row);
     return field;
   });
   function choose(symbol,i){
     const valid=['x','-','>'].includes(symbol);
     const f=inputs[i];f.value=valid?symbol:'';
+    targets[i].disabled=targets[i].hidden=symbol!=='>';
     if(valid)(inputs[i+1]||f).focus();
     else f.focus();
     (inputs[active]||f).select();
@@ -642,7 +746,7 @@ function openReview(){
   content.querySelectorAll('.choices button').forEach(b=>b.onclick=()=>{if(inputs.length)choose(b.value,active);});
   $('review-form').onsubmit=e=>{
     e.preventDefault();
-    const choices=pending.map(({id,date,rev},i)=>({date,rev,id,status:inputs[i].value}));
+    const choices=pending.map(({id,date,rev},i)=>({date,rev,id,status:inputs[i].value,to:targets[i].value}));
     const habits=habitReview.map(({id,date,rev},i)=>({date,rev,id,status:habitInputs[i].checked?'x':'-'}));
     write('review',{today,choices,habits},()=>{message('Daily review saved.');$('paper').scrollTop=0;});
   };
@@ -660,11 +764,13 @@ $('settings').onclick=()=>{
     $('files').remove();$('sharing').remove();
     $('settings-form').querySelector('.caption').textContent='Until this time, Today opens the previous page. The clock follows this device.';
     cloud.settings(content);
+    $('trust-status').closest('section').after($('guide').content.cloneNode(true));
     return;
   }
   $('files').hidden=!state.local;
   $('folder').textContent=state.folder;
-  if(state.local)$('files').append(element('p','caption','Back up schedules and inactive habits separately in '+state.metaFolder+'.'));
+  content.append($('guide').content.cloneNode(true));
+  if(state.local)$('files').append(element('p','caption','Back up deadlines, schedules and inactive habits in '+state.metaFolder+'.'));
   if(desktop){
     const open=element('button','secondary','Open folder');open.onclick=()=>desktop.action('folder');$('files').append(open);
   }
@@ -679,12 +785,6 @@ $('settings').onclick=()=>{
     }
   }
   $('share').onclick=()=>write('sharing',{enabled:!state.urls.length},refresh);refresh();
-};
-$('help').onclick=()=>{
-  popup('help','Using Daybook','<h3>Write a task</h3><p>Type on the line with the plus sign and press Enter. Use Shift + Enter for a smaller note. Click the words to edit them.</p><h3>Change its status</h3><p>Click a box to complete or reopen. With a box in focus, type <kbd>X</kbd> to complete, <kbd>-</kbd> to cancel, <kbd>&gt;</kbd> to delay or <kbd>Space</kbd> to reopen. The three-dot menu also moves and deletes tasks.</p><h3>Carry tasks forward</h3><p>A delay copies an open task to the next day, or to today for an older entry. The original links to the copy. Reopening or deleting either entry leaves the other one alone.</p><h3>Find a page</h3><p>Use the ribbon to bookmark a day. A dot below a date marks a saved page. Use <kbd>/</kbd> to search, <kbd>N</kbd> for a new task and <kbd>T</kbd> for today.</p><h3>Back up</h3><p>The filename downloads this page. Back up the journal folder and the meta_md folder listed in Settings.</p>');
-  const heading=element('h3','','Track a daily habit');
-  const copy=element('p','','Use + next to Habits and choose the days you want. The small number counts consecutive scheduled completions. Correct yesterday’s habits in Daily review. Click the closed book to reopen it. In Habit tracker, choose Manage to edit, pause, resume or stop a habit. Days off and pauses don’t break streaks.');
-  content.querySelector('h3:nth-of-type(3)').before(heading,copy);
 };
 $('bookmarks').onclick=()=>{
   if(!state)return;

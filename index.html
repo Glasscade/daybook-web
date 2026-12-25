@@ -86,6 +86,20 @@
       <strong>Daybook</strong>
       <button id="fold" data-icon="panel" title="Hide sidebar" class="icon"></button>
     </div>
+    <section id="deadlines" aria-labelledby="deadlines-heading">
+      <div class="flex deadline-head">
+        <h2 id="deadlines-heading" class="label">Deadlines</h2>
+        <div class="flex" id="deadline-pages" hidden>
+          <button id="deadline-prev" class="icon small" data-icon="left" title="Previous deadlines"></button>
+          <span id="deadline-count" aria-live="polite"></span>
+          <button id="deadline-next" class="icon small" data-icon="right" title="Next deadlines"></button>
+        </div>
+        <button id="deadline-add" class="icon small" data-icon="plus" title="Add a deadline"></button>
+      </div>
+      <ul id="deadline-list" aria-live="polite"></ul>
+      <p id="deadline-empty" hidden>No upcoming deadlines.</p>
+      <button id="deadline-switch" hidden></button>
+    </section>
     <div id="calendar">
       <div class="month-row">
         <h2 id="month"></h2>
@@ -117,8 +131,6 @@
     <div class="side-bottom">
       <button id="tracker" class="side-action"><i data-icon="tracker"></i>Habit tracker</button>
       <button id="bookmarks" class="side-action"><i data-icon="bookmarks"></i>Bookmarks</button>
-      <div class="flex"><button id="settings" class="side-action"><i data-icon="settings"></i>Settings</button>
-      <button id="help" data-icon="help" class="icon" title="How to use Daybook"></button></div>
     </div>
   </aside>
   <main id="paper">
@@ -131,6 +143,7 @@
       </nav>
       <div class="drag"></div>
       <button id="search" data-icon="search" class="icon" title="Search journal"></button>
+      <button id="settings" data-icon="settings" class="icon" title="Settings"></button>
       <button class="icon" id="lock" title="Lock Daybook" aria-label="Lock Daybook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></button>
       <button id="expand" data-icon="expand" class="icon" title="Full screen"></button>
       <div class="ribbon-slot"><button id="ribbon" title="Bookmark this page" aria-label="Bookmark this page" aria-pressed="false"><span data-icon="bookmark"></span></button></div>
@@ -168,6 +181,26 @@
     </div>
   </main>
 </div>
+<template id="guide">
+  <details id="help" class="section">
+    <summary>Using Daybook</summary>
+    <h3>Write a task</h3>
+    <p>Type on the line with the plus sign and press Enter. Use Shift + Enter for a note. Select the words to edit them.</p>
+    <h3>Change its status</h3>
+    <p>Select a box to complete or reopen a task. With the box in focus, use <kbd>X</kbd> to complete, <kbd>-</kbd> to cancel, <kbd>&gt;</kbd> to delay or <kbd>Space</kbd> to reopen. The three-dot menu also moves and deletes tasks.</p>
+    <h3>Carry tasks forward</h3>
+    <p>Delay a task to the next day, to today for an older entry, or choose a date. The original links to the new copy, which keeps your notes. Reopening or deleting one entry leaves the other alone.</p>
+    <h3>Set a deadline</h3>
+    <p>Choose <b>Mark as deadline</b> in a task’s menu to make it due on that page’s date. To choose another day, use <b>+</b> above the calendar. Select a deadline to open its page. Delaying it moves the due date too.</p>
+    <p>A red dot marks a day with an open deadline. Completed and cancelled deadlines leave the list until reopened. Use <b>Remove deadline</b> to keep the task without a due date.</p>
+    <h3>Track a habit</h3>
+    <p>Use + next to Habits to choose the days. The small number counts consecutive scheduled completions. Correct yesterday’s habits in Daily review. Select the closed book to reopen it. In Habit tracker, choose Manage to edit, pause, resume or stop a habit. Days off and pauses preserve streaks.</p>
+    <h3>Find a page</h3>
+    <p>Use the ribbon to bookmark a day. A green dot marks a saved page. Use <kbd>/</kbd> to search, <kbd>N</kbd> for a new task and <kbd>T</kbd> for today.</p>
+    <h3>Back up</h3>
+    <p>Select the filename to download a page. For a full backup, include the daily notes and the meta_md folder.</p>
+  </details>
+</template>
 <template id="task-key">
   <section class="key section">
     <h3>Task key</h3>

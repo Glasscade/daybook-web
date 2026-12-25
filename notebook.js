@@ -4,7 +4,7 @@ import schedules from './schedules.js';
 // Revision comparisons never leave the device. Length prefixes make the
 // combined metadata revision unambiguous even for hand-edited Markdown.
 const legacy = new Map();
-const {JournalCore, fileRE, dateOK, parse, requireThat, filename} = makeCore({
+const {JournalCore, fileRE, dateOK, parse, requireThat, filename, deadlineFile, activeDeadlines, deadlineText} = makeCore({
   schedules, randomUUID:()=>crypto.randomUUID(), digest:text=>text.length+':'+text,
   habitID:key=>{
     if (!legacy.has(key)) throw Error('Refresh the journal to load this habit.');
@@ -13,8 +13,9 @@ const {JournalCore, fileRE, dateOK, parse, requireThat, filename} = makeCore({
 });
 export const prefsFile = '.daybook.json';
 export const lockFile = '.daybook-lock.json';
+export const deadlinePath = 'meta_md/'+deadlineFile;
 export const isNote = path => dateOK(fileRE.exec(path)?.[1]);
-export const isJournalFile = path => isNote(path) || path===prefsFile ||
+export const isJournalFile = path => isNote(path) || path===prefsFile || path===deadlinePath ||
   schedules.files.some(name=>path==='meta_md/'+name);
 
 // Untagged checkboxes use SHA-256 of the normalised name on desktop. Compute
@@ -53,11 +54,18 @@ export class Notebook extends JournalCore {
     const text=this.files.get('meta_md/'+name)||'';
     return {meta:name,text,rev:text.length+':'+text};
   }
-  commit(pages,metadata) {
+  // Offline sync has already validated all merged pages, including external
+  // Markdown edits. Derive the index from that snapshot, never from one side.
+  rebuildDeadlines() {
+    const rows=this.dates().flatMap(date=>activeDeadlines(this.page(date)));
+    if(rows.length||this.files.has(deadlinePath))this.files.set(deadlinePath,deadlineText(rows));
+  }
+  commit(pages,metadata,deadlines) {
     for (const page of pages) {
       this.files.set(filename(page.date),page.lines.join(page.eol));
       this.cache.delete(page.date);
     }
+    if(deadlines)this.files.set(deadlinePath,deadlines.text);
     if (metadata) {
       const texts=schedules.renderPlans(metadata.plans);
       metadata.files.forEach(({meta,text},i)=>{
