@@ -53,11 +53,11 @@ i{display:inline-flex;font-style:normal;align-items:center;justify-content:cente
 .deadline-row{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--row-height);text-align:left;padding:5px 6px;font-size:.94rem}
 .deadline-row span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .deadline-row time{flex:none;color:var(--forest);font-size:.78rem;font-variant-numeric:tabular-nums}
-.deadline-row .urgent,#deadline-switch{color:var(--danger);font-weight:bold}
+.deadline-row .urgent{color:var(--danger)}
 .deadline-row .distant{color:rgba(0,0,0,.55)}
 .deadline-row:hover,#deadline-switch:hover{background:var(--hover)}
 #deadline-empty{font-size:.92rem;font-style:italic;color:var(--muted);padding:4px 0}
-#deadline-switch{font-size:.85rem;min-height:32px}
+#deadline-switch{color:var(--danger);font-weight:bold;font-size:.85rem;min-height:32px}
 #deadline-pages{color:var(--muted);font:500 .71rem var(--sans)}
 #deadline-count{font-variant-numeric:tabular-nums}
 #calendar{padding:25px 0 29px;border-bottom:1px solid var(--line)}
@@ -70,8 +70,7 @@ i{display:inline-flex;font-style:normal;align-items:center;justify-content:cente
 #days .other{color:#9c9989}
 #days .has-page:after,#days .has-deadline:after{content:"";position:absolute;width:4px;height:4px;left:calc(50% - 2px);border-radius:50%;background:var(--moss);bottom:1px}
 #days .has-deadline:after{background:#c33129;width:6px;height:6px;left:calc(50% - 3px);bottom:0}
-#days .today{color:var(--forest);box-shadow:inset 0 0 0 1px var(--moss);font-weight:700}
-#days .selected{background:var(--forest);color:var(--paper);box-shadow:none;font-weight:400}
+#days .selected{background:var(--forest);color:var(--paper)}
 #days .selected:after{content:none}
 .label{font:650 .75rem/1.3 var(--sans);text-transform:uppercase;letter-spacing:2.2px;color:var(--forest)}
 .key h3{margin-bottom:9px}
@@ -154,11 +153,11 @@ kbd{font:500 .76rem/1.35 var(--sans);display:inline-block;min-width:23px;text-al
 #help h3{margin-top:18px}
 #help p{font-size:.93rem}
 #paper{
-  position:relative;flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;
+  position:relative;flex:1;min-width:0;overflow:clip;display:flex;flex-direction:column;
+  container-type:inline-size;--page-width:min(79cqi,820px);
   background-color:var(--paper);background-image:radial-gradient(circle,rgba(105,95,62,.245) .94px,transparent 1.17px);
   background-position:50% 2px;background-size:var(--step) var(--step);
   box-shadow:inset 22px 0 28px -33px #73542575;
-  scrollbar-color:#c6c0ad transparent;scrollbar-width:thin;
 }
 .folded #paper{box-shadow:none}
 #bar{height:88px;flex:none;padding:0 clamp(32px,4.5%,84px);gap:8px;color:var(--forest);user-select:none;
@@ -180,7 +179,11 @@ nav{gap:6px;margin-left:-10px}
 #window{margin:0 -16px 0 10px}
 #window svg{width:16px}
 #quit:hover{background:var(--rust);color:white}
-#page{display:flex;flex-direction:column;width:min(79%,820px);flex:1;margin:0 auto}
+/* Keep the heading and log aligned even when the log needs a scrollbar. */
+#paper header,#page>*{flex:none;width:var(--page-width);margin-inline:auto}
+#page{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;
+  scrollbar-gutter:stable both-edges;scrollbar-color:#c6c0ad transparent;scrollbar-width:thin}
+#page:focus-visible{outline:2px solid var(--moss);outline-offset:-2px}
 header{display:flex;justify-content:space-between;align-items:flex-end;position:relative;padding-top:clamp(12px,3.5vh,60px);border-bottom:1.3px solid #898d72}
 header div{padding-bottom:26px;position:relative;z-index:1}
 h1{font-size:clamp(2.65rem,4.7vw,3.7rem);letter-spacing:-.045em;line-height:1.06;color:var(--forest)}
@@ -343,7 +346,7 @@ dialog .form-buttons{margin-top:22px}
   .log-title{margin:24px 0 10px}
 }
 @media(max-width:1140px){
-  #page{width:84%}
+  #paper{--page-width:84cqi}
   :root{--gutter:288px;--pad:24px}
   #bar{padding-inline:4.5%}
   #month{font-size:1.02rem}
@@ -357,8 +360,7 @@ dialog .form-buttons{margin-top:22px}
   .deadline-head .icon{min-height:40px}
   .show-side #shade{display:block;position:fixed;inset:0;z-index:11;background:#20281e40;backdrop-filter:blur(2px);border-radius:0}
   #unfold{display:flex;margin-right:12px}
-  #page{width:85%}
-  #paper{box-shadow:none}
+  #paper{--page-width:85cqi;box-shadow:none}
   h1{font-size:clamp(2.45rem,6.6vw,3.25rem)}
   #window{margin-right:0}
 }
@@ -373,7 +375,7 @@ dialog .form-buttons{margin-top:22px}
   #ribbon{height:calc(59px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
   #ribbon[aria-pressed=true]{height:calc(67px + env(safe-area-inset-top))}
   #ribbon svg{width:16px}
-  #page{width:88%}
+  #paper{--page-width:88cqi}
   header{padding-top:29px}
   header div{padding-bottom:18px}
   h1{font-size:clamp(1.85rem,8.3vw,2.75rem)}
@@ -485,17 +487,17 @@ body.masked dialog::backdrop{background:var(--paper)}
   #bar #unfold{margin-right:3px}
   #bar .ribbon-slot{margin-left:6px}
   #bar #lock{margin:0}
-  #page{width:89%}
+  #paper{--page-width:89cqi}
   #paper header{padding-top:22px}
-  #page header img{width:41%}
-  #page #date{font-size:clamp(.94rem,4vw,1.1rem)}
+  #paper header img{width:41%}
+  #paper #date{font-size:clamp(.94rem,4vw,1.1rem)}
 }
 @media(max-width:360px){
   #bar .icon{width:34px}
   #bar #today{padding-inline:6px}
   #bar #unfold{margin-right:0}
   #bar .ribbon-slot{margin-left:2px}
-  #page header img{width:36%}
+  #paper header img{width:36%}
 }
 @media(max-width:400px){
   #bar .icon{width:clamp(31px,9.6vw,38px)}

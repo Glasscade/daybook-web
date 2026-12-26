@@ -110,7 +110,6 @@ async function load(date,quiet=false) {
     }
     if(quiet && dialog.open && data.date===state?.date && data.rev!==state?.rev){schedule(3000);return;}
     render(data,!quiet);
-    if(!quiet)$('paper').scrollTop=0;
   }catch(e){if(id===view)fail(e);}
 }
 async function write(route,changes,after){
@@ -166,7 +165,7 @@ function calendar(){
     b.textContent=Number(date.slice(-2));
     if(!date.startsWith(month.slice(0,7)))b.classList.add('other');
     if(date===state.date){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
-    if(date===state.today){b.classList.add('today');b.setAttribute('aria-current','date');}
+    if(date===state.today)b.setAttribute('aria-current','date');
     if(due.has(date))label(b,friendly(date)+', open deadline');
     if(date!==state.date){
       if(due.has(date))b.classList.add('has-deadline');
@@ -264,7 +263,10 @@ function render(data,force) {
   const redrawCalendar=force||moved||deadlinesChanged||String(state?.dates)!==String(data.dates);
   if(changed)closeMenu();
   state=data;offline=false;
-  if(moved||force)month=monthAfter(data.date,0);
+  if(moved||force){
+    month=monthAfter(data.date,0);
+    $('page').scrollTop=0;
+  }
   if(redrawCalendar)calendar();
   if(deadlinesChanged){deadlinePage=0;showOverdue=false;renderDeadlines();}
   if(moved){
@@ -647,7 +649,7 @@ function showMenu(anchor){
   menu.querySelector('button').focus({preventScroll:true});
 }
 document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!menuAnchor.contains(e.target))closeMenu();});
-$('paper').addEventListener('scroll',closeMenu);
+$('page').addEventListener('scroll',closeMenu);
 window.addEventListener('resize',closeMenu);
 function composer(){
   const active=Boolean(newTitle.value.trim()||!newNote.hidden);
@@ -786,7 +788,7 @@ function openReview(){
     e.preventDefault();
     const choices=pending.map(({id,date,rev},i)=>({date,rev,id,status:inputs[i].value,to:targets[i].value}));
     const habits=habitReview.map(({id,date,rev},i)=>({date,rev,id,status:habitInputs[i].checked?'x':'-'}));
-    write('review',{today,choices,habits},()=>{message('Daily review saved.');$('paper').scrollTop=0;});
+    write('review',{today,choices,habits},()=>{message('Daily review saved.');$('page').scrollTop=0;});
   };
   if(inputs.length){inputs[0].focus();inputs[0].select();}
   else habitInputs[0].focus();

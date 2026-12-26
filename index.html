@@ -153,11 +153,11 @@
         <button id="quit" data-icon="close" title="Quit Daybook" class="icon small"></button>
       </div>
     </div>
-    <div id="page">
-      <header>
-        <div><h1 id="weekday"></h1><p id="date"></p></div>
-        <img src="./ridge.png" width="600" height="220" alt="">
-      </header>
+    <header>
+      <div><h1 id="weekday"></h1><p id="date"></p></div>
+      <img src="./ridge.png" width="600" height="220" alt="">
+    </header>
+    <div id="page" role="region" aria-labelledby="date" tabindex="0">
       <section id="log" aria-labelledby="log-heading">
         <div class="log-title"><h2 class="label" id="log-heading">Daily log</h2><span id="progress"></span></div>
         <button id="pending" hidden></button>
