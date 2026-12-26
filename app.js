@@ -148,6 +148,7 @@ function go(date) {
   closeMenu();load(date);
 }
 function calendar(){
+  if(menuAnchor&&$('days').contains(menuAnchor))closeMenu();
   $('month').textContent=format(month,{month:'long',year:'numeric'});
   const start=shifted(month,-((new Date(month+'T12:00:00Z').getUTCDay()+6)%7));
   const end=monthAfter(month,1);
@@ -158,6 +159,10 @@ function calendar(){
     const date=shifted(start,i);
     if(date>=end && i%7===0 && i>=35)break;
     const b=button('',friendly(date),null,()=>go(date));
+    if(pages.has(date)){
+      b.setAttribute('aria-haspopup','menu');
+      b.oncontextmenu=e=>{e.preventDefault();fileMenu(b,date);};
+    }
     b.textContent=Number(date.slice(-2));
     if(!date.startsWith(month.slice(0,7)))b.classList.add('other');
     if(date===state.date){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
@@ -188,10 +193,11 @@ function renderDeadlines(){
   const start=deadlinePage*pageSize;
   for(const {title,date} of rows.slice(start,start+pageSize)){
     const li=element('li');
-    const b=button('deadline-row',title+', due '+friendly(date),null,()=>go(date));
-    const when=date===state.today?'Today':date.slice(0,4)===state.today.slice(0,4)?short(date):
-      format(date,{day:'numeric',month:'short',year:'2-digit'});
-    const time=element('time',date<=state.today?'urgent':'',when);
+    // ISO date-only values use UTC midnight, including across clock changes.
+    const days=(Date.parse(date)-Date.parse(state.today))/86400000;
+    const when=days===0?'Today':Math.abs(days)+(Math.abs(days)===1?' Day':' Days')+(days<0?' Overdue':' Away');
+    const b=button('deadline-row',title+', '+when+', due '+friendly(date),null,()=>go(date));
+    const time=element('time',days<3?'urgent':days>30?'distant':'',when);
     time.dateTime=date;
     b.append(element('span','',title),time);
     li.append(b);list.append(li);
@@ -247,7 +253,7 @@ $('download').onclick=()=>{
 };
 function render(data,force) {
   const moved=state?.date!==data.date;
-  const changed=moved || state?.rev!==data.rev;
+  const changed=moved || state?.rev!==data.rev || state.dates.includes(data.date)!==data.dates.includes(data.date);
   const habitsChanged=moved || state?.today!==data.today || state?.hasSchedule!==data.hasSchedule ||
     JSON.stringify(state?.habits)!==JSON.stringify(data.habits);
   const finished=!moved && state?.today===data.today && state.habits.some(h=>h.status!=='x') &&
@@ -582,6 +588,35 @@ function taskRow(t,index) {
   return row;
 }
 function closeMenu(){menu.hidden=true;menuAnchor?.setAttribute('aria-expanded','false');menuAnchor=null;}
+function fileMenu(anchor,date){
+  if(busy)return;
+  closeMenu();menuAnchor=anchor;
+  anchor.setAttribute('aria-expanded','true');
+  const remove=button('danger','Delete File','trash',async()=>{
+    closeMenu();
+    popup('delete-file','Delete file?','<p id="file-description"></p><p class="caption" id="file-summary">Checking file…</p>'+
+      '<div class="form-buttons"><button type="button" data-dismiss autofocus>Cancel</button>'+
+      '<button type="button" class="primary danger" id="delete-file" disabled>Delete File</button></div>');
+    const submit=$('delete-file');
+    $('file-description').textContent='Delete bujo-'+date+'.md for '+friendly(date)+'?';
+    content.querySelector('[data-dismiss]').focus();
+    try{
+      const info=await api('fileInfo?date='+date);
+      if(!dialog.open||!submit.isConnected)return;
+      $('file-summary').textContent='This removes the entire file, including '+info.tasks+' task'+(info.tasks===1?'':'s')+
+        ', '+info.habits+' habit '+(info.habits===1?'entry':'entries')+', all notes, deadlines and the page bookmark. You can’t undo this in Daybook.';
+      submit.disabled=false;
+      submit.onclick=()=>{
+        submit.disabled=true;
+        write('deleteFile',{fileDate:date,fileRev:info.rev,confirm:true},()=>message('Deleted bujo-'+date+'.md.'));
+      };
+    }catch(e){if(dialog.open&&submit.isConnected)fail(e);}
+  });
+  remove.append('Delete File');remove.role='menuitem';
+  menu.replaceChildren(remove);
+  showMenu(anchor);
+}
+$('sidebar').addEventListener('scroll',closeMenu);
 function openMenu(anchor,t,index){
   if(menuAnchor===anchor){closeMenu();return;}
   closeMenu();menuAnchor=anchor;
@@ -602,6 +637,9 @@ function openMenu(anchor,t,index){
   if(index>0)add('Move up','up',()=>edit(t,'up'));
   if(index<state.items.length-1)add('Move down','down',()=>edit(t,'down'));
   add('Delete…','trash',()=>deleteDialog(t),'danger');
+  showMenu(anchor);
+}
+function showMenu(anchor){
   menu.hidden=false;
   const box=anchor.getBoundingClientRect();
   menu.style.left=Math.max(8,box.right-menu.offsetWidth)+'px';

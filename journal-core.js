@@ -224,17 +224,34 @@ class JournalCore {
   deadlines() {
     return readDeadlines(this.metaFile(deadlineFile).text);
   }
-  commitTasks(pages) {
+  fileInfo(date) {
+    this.recover();
+    const page=this.page(date);
+    requireThat(this.dates().includes(date),'This file no longer exists. Refresh the calendar.',409);
+    return {rev:page.rev,tasks:page.items.length,habits:page.habits.length};
+  }
+  deleteFile({fileDate, fileRev, confirm, date}) {
+    requireThat(confirm===true&&dateOK(fileDate)&&dateOK(date),'Confirm the file and journal date.');
+    requireThat(this.fileInfo(fileDate).rev===fileRev,conflict,409);
+    const prefs={...this.prefs,bookmarks:this.prefs.bookmarks.filter(d=>d!==fileDate)};
+    // Do not immediately recreate today's deleted note from scheduled habits.
+    if(fileDate===this.clock().today)prefs.deletedDay=fileDate;
+    const changed=JSON.stringify(prefs)!==JSON.stringify(this.prefs);
+    this.commitTasks([{date:fileDate,rev:fileRev,deleted:true}],changed?prefs:undefined);
+    this.prefs=prefs;
+  }
+  commitTasks(pages,prefs) {
     const file=this.metaFile(deadlineFile);
     const dates=new Set(pages.map(p=>p.date));
     const rows=readDeadlines(file.text).filter(row=>!dates.has(row.date));
     for(const page of pages){
+      if(page.deleted)continue;
       const {items}=parse(page.lines.join(page.eol));
       rows.push(...activeDeadlines({date:page.date,items}));
     }
     const text=deadlineText(rows);
     const changed=(file.text||rows.length)&&text!==file.text;
-    this.commit(pages,undefined,changed?{meta:deadlineFile,rev:file.rev,text}:undefined);
+    this.commit(pages,undefined,changed?{meta:deadlineFile,rev:file.rev,text}:undefined,prefs);
   }
   metadata() {
     const files=schedules.files.map(name=>this.metaFile(name));
@@ -291,7 +308,7 @@ class JournalCore {
     // Only start a physical page when a habit is due today. Looking at an
     // arbitrary past or future date must never populate the journal.
     const original=this.page(date);
-    if(date===today && habits.length && !original.openFence) {
+    if(date===today && habits.length && !original.openFence && (this.prefs.deletedDay!==date||dates.includes(date))) {
       const current=this.editCopy(date);
       if(ensureHabits(current,habits)) {
         this.commit([current]);

@@ -60,9 +60,11 @@ export class Notebook extends JournalCore {
     const rows=this.dates().flatMap(date=>activeDeadlines(this.page(date)));
     if(rows.length||this.files.has(deadlinePath))this.files.set(deadlinePath,deadlineText(rows));
   }
-  commit(pages,metadata,deadlines) {
+  commit(pages,metadata,deadlines,prefs) {
+    if(prefs)this.saveSettings(JSON.stringify(prefs,null,2)+'\n');
     for (const page of pages) {
-      this.files.set(filename(page.date),page.lines.join(page.eol));
+      if(page.deleted)this.files.delete(filename(page.date));
+      else this.files.set(filename(page.date),page.lines.join(page.eol));
       this.cache.delete(page.date);
     }
     if(deadlines)this.files.set(deadlinePath,deadlines.text);

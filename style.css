@@ -52,8 +52,9 @@ i{display:inline-flex;font-style:normal;align-items:center;justify-content:cente
 #deadline-list.paged{min-height:calc(3 * var(--row-height))}
 .deadline-row{display:flex;align-items:center;gap:8px;width:100%;min-height:var(--row-height);text-align:left;padding:5px 6px;font-size:.94rem}
 .deadline-row span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.deadline-row time{flex:none;color:var(--forest);font-size:.84rem;font-variant-numeric:tabular-nums}
+.deadline-row time{flex:none;color:var(--forest);font-size:.78rem;font-variant-numeric:tabular-nums}
 .deadline-row .urgent,#deadline-switch{color:var(--danger);font-weight:bold}
+.deadline-row .distant{color:rgba(0,0,0,.55)}
 .deadline-row:hover,#deadline-switch:hover{background:var(--hover)}
 #deadline-empty{font-size:.92rem;font-style:italic;color:var(--muted);padding:4px 0}
 #deadline-switch{font-size:.85rem;min-height:32px}
@@ -231,7 +232,8 @@ footer{margin-top:auto;padding:56px 0 27px;justify-content:space-between;color:v
 footer svg{width:17px;height:17px}
 #saved.error,.danger{color:var(--danger)}
 .popover,dialog,#toast{border:1px solid #d7d2bf;background:#fffcf1;color:var(--ink);border-radius:12px;box-shadow:0 13px 48px #362f192b,0 2px 7px #362f1914}
-.popover{position:fixed;z-index:10;padding:6px;width:227px;font-size:.96rem;overflow:auto;max-height:90dvh}
+.popover{position:fixed;z-index:15;padding:6px;width:227px;font-size:.96rem;overflow:auto;max-height:90dvh}
+.popover:has(button:only-child){width:168px}
 .popover button{display:flex;align-items:center;gap:14px;padding:7px 10px;width:100%;text-align:left}
 .popover .mark,.popover svg{width:17px;height:17px}
 .popover hr{border:none;border-top:1px solid var(--line);margin:5px}

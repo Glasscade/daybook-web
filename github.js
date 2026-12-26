@@ -81,7 +81,8 @@ export async function connect(token,password,{now,onRevoke=()=>{},trustedLock}={
     if(!entries.length)return;
     await checkPrivate();
     const next=await get('/git/trees','POST',{base_tree:tree,
-      tree:entries.map(([path,content])=>({path,content,mode:'100644',type:'blob'}))});
+      tree:entries.map(([path,content])=>({path,mode:'100644',type:'blob',
+        ...(content===null?{sha:null}:{content})}))});
     const commit=await get('/git/commits','POST',{message:'Update Daybook journal',tree:next.sha,parents:[head]});
     if(closed)throw problem(401,'Unlock Daybook again.');
     await get('/git/refs/heads/journal','PATCH',{sha:commit.sha,force:false});
@@ -94,14 +95,18 @@ export async function connect(token,password,{now,onRevoke=()=>{},trustedLock}={
     const date=params.get('date');
     if(name==='search')return new Notebook(files,now).search(params.get('q'));
     if(name==='tracker')return new Notebook(files,now).tracker(date);
+    if(name==='fileInfo')return new Notebook(files,now).fileInfo(date);
     // Edits must be based on exactly what was shown. Keeping the original HEAD
     // as parent lets GitHub reject a stale edit even across several files.
     if(name==='state')await refresh();
-    else if(!['review','settings','habit','edit'].includes(name)||!body)throw problem(400,'Invalid journal action.');
+    else if(!['review','settings','habit','edit','deleteFile'].includes(name)||!body)throw problem(400,'Invalid journal action.');
     const draft=new Notebook(files,now);
     if(body)draft[name](body);
     const result=draft.state(name==='review'?'':body?.date||date);
     const edits=[...draft.files].filter(([path,text])=>isJournalFile(path)&&files.get(path)!==text);
+    if(name==='deleteFile'){
+      for(const path of files.keys())if(isNote(path)&&!draft.files.has(path))edits.push([path,null]);
+    }
     await publish(edits);
     files=draft.files;
     return {...result,local:false,urls:[],folder:''};
